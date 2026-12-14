@@ -1,11 +1,13 @@
 package com.zero;
 
+import static com.tngtech.archunit.base.DescribedPredicate.describe;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.codeUnits;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.fields;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noFields;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noMethods;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.base.HasDescription;
@@ -18,6 +20,7 @@ import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
+import com.tngtech.archunit.library.GeneralCodingRules;
 import com.zero.common.time.ClockConfig;
 import com.zero.common.time.ServiceTime;
 import java.io.IOException;
@@ -40,7 +43,10 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.apache.ibatis.annotations.Mapper;
 import org.junit.jupiter.api.Test;
+import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -96,17 +102,7 @@ class ArchitectureRulesTest {
 
     @Test
     void 시각_타입은_OffsetDateTime만_쓴다() {
-        fields().should(notInvolve(field -> List.of(field.getType())))
-                .because("시각은 OffsetDateTime 하나로 통일한다 (docs/conventions.md 3장)")
-                .allowEmptyShould(true)
-                .check(MAIN);
-        codeUnits()
-                .should(notInvolve(
-                        unit -> Stream.concat(unit.getParameterTypes().stream(), Stream.of(unit.getReturnType()))
-                                .toList()))
-                .because("시각은 OffsetDateTime 하나로 통일한다 (docs/conventions.md 3장)")
-                .allowEmptyShould(true)
-                .check(MAIN);
+        checkDeclaredTypes(FORBIDDEN_TIME_TYPES, "시각은 OffsetDateTime 하나로 통일한다 (docs/conventions.md 3장)");
     }
 
     @Test
@@ -129,16 +125,34 @@ class ArchitectureRulesTest {
     private static final Set<String> FORBIDDEN_TIME_TYPES =
             Set.of(Instant.class.getName(), LocalDateTime.class.getName(), ZonedDateTime.class.getName());
 
-    /** 선언된 타입과 그 타입 인자(Optional<Instant>, List<LocalDateTime> 등)까지 검사한다. */
+    private static final Set<String> FLOATING_TYPES =
+            Set.of(double.class.getName(), float.class.getName(), Double.class.getName(), Float.class.getName());
+
+    /** 필드, 파라미터, 반환 타입과 그 타입 인자(Optional<Instant>, List<Double> 등)에 금지 타입이 없는지 검사한다. */
+    private static void checkDeclaredTypes(Set<String> forbidden, String reason) {
+        fields().should(notInvolve(forbidden, field -> List.of(field.getType())))
+                .because(reason)
+                .allowEmptyShould(true)
+                .check(MAIN);
+        codeUnits()
+                .should(notInvolve(
+                        forbidden,
+                        unit -> Stream.concat(unit.getParameterTypes().stream(), Stream.of(unit.getReturnType()))
+                                .toList()))
+                .because(reason)
+                .allowEmptyShould(true)
+                .check(MAIN);
+    }
+
     private static <T extends HasDescription & HasSourceCodeLocation> ArchCondition<T> notInvolve(
-            Function<T, List<JavaType>> declaredTypes) {
-        return new ArchCondition<>("not involve " + FORBIDDEN_TIME_TYPES + " in declared types") {
+            Set<String> forbidden, Function<T, List<JavaType>> declaredTypes) {
+        return new ArchCondition<>("not involve " + forbidden + " in declared types") {
             @Override
             public void check(T item, ConditionEvents events) {
                 declaredTypes.apply(item).stream()
                         .flatMap(type -> type.getAllInvolvedRawTypes().stream())
                         .map(JavaClass::getName)
-                        .filter(FORBIDDEN_TIME_TYPES::contains)
+                        .filter(forbidden::contains)
                         .distinct()
                         .forEach(name -> events.add(SimpleConditionEvent.violated(
                                 item, item.getDescription() + " uses " + name + " " + item.getSourceCodeLocation())));
@@ -170,6 +184,12 @@ class ArchitectureRulesTest {
                 .andShould()
                 .haveSimpleNameEndingWith("Mapper")
                 .because("매퍼는 infrastructure의 <테이블>Mapper 인터페이스다 (docs/conventions.md 2장)")
+                .allowEmptyShould(true)
+                .check(MAIN);
+        noClasses()
+                .should()
+                .beAnnotatedWith(MapperScan.class)
+                .because("매퍼 등록은 @Mapper 하나로 한다 (docs/conventions.md 6장)")
                 .allowEmptyShould(true)
                 .check(MAIN);
     }
@@ -210,14 +230,65 @@ class ArchitectureRulesTest {
     }
 
     @Test
-    void 필드_주입을_쓰지_않는다() {
+    void 생성자_주입만_쓴다() {
         noFields()
                 .should()
                 .beAnnotatedWith(Autowired.class)
-                .because("생성자 주입만 쓴다 (docs/conventions.md)")
+                .orShould()
+                .beAnnotatedWith(Value.class)
+                .orShould()
+                .beAnnotatedWith("jakarta.inject.Inject")
+                .orShould()
+                .beAnnotatedWith("jakarta.annotation.Resource")
+                .because("의존성은 생성자로 받는다 (docs/conventions.md 1장)")
+                .allowEmptyShould(true)
+                .check(MAIN);
+        noMethods()
+                .should()
+                .beAnnotatedWith(Autowired.class)
+                .orShould()
+                .beAnnotatedWith("jakarta.inject.Inject")
+                .orShould()
+                .beAnnotatedWith("jakarta.annotation.Resource")
+                .because("setter 주입을 쓰지 않는다 (docs/conventions.md 1장)")
                 .allowEmptyShould(true)
                 .check(MAIN);
     }
+
+    @Test
+    void 설정값은_ConfigurationProperties로만_읽는다() {
+        noClasses()
+                .should()
+                .dependOnClassesThat()
+                .areAssignableTo(Value.class)
+                .because("설정값은 @ConfigurationProperties record로 묶는다. @Value는 쓰지 않는다 (docs/conventions.md 3장)")
+                .allowEmptyShould(true)
+                .check(MAIN);
+    }
+
+    @Test
+    void 표준_출력을_쓰지_않는다() {
+        GeneralCodingRules.NO_CLASSES_SHOULD_ACCESS_STANDARD_STREAMS
+                .because("로그는 SLF4J로 남긴다 (docs/conventions.md 5장)")
+                .check(MAIN);
+    }
+
+    @Test
+    void 업무_모듈의_최상위_패키지에는_구현_빈을_두지_않는다() {
+        noClasses()
+                .that()
+                .resideInAnyPackage(BUSINESS_MODULES)
+                .should()
+                .beMetaAnnotatedWith(Component.class)
+                .because("최상위 패키지는 공개 인터페이스·DTO·이벤트만 둔다. 구현은 application에 둔다 (docs/conventions.md 1장)")
+                .allowEmptyShould(true)
+                .check(MAIN);
+    }
+
+    private static final String[] BUSINESS_MODULES = {
+        "com.zero.authorization", "com.zero.payment", "com.zero.couple",
+        "com.zero.ledger", "com.zero.settlement", "com.zero.notification"
+    };
 
     @Test
     void 트랜잭션은_application_계층에만_건다() {
@@ -241,17 +312,15 @@ class ArchitectureRulesTest {
     }
 
     @Test
-    void 실수형_필드를_쓰지_않는다() {
-        noFields()
+    void 실수형을_쓰지_않는다() {
+        checkDeclaredTypes(FLOATING_TYPES, "금액·비율은 정수로 다룬다 (ADR-010)");
+        noClasses()
                 .should()
-                .haveRawType(double.class)
-                .orShould()
-                .haveRawType(float.class)
-                .orShould()
-                .haveRawType(Double.class)
-                .orShould()
-                .haveRawType(Float.class)
-                .because("금액은 long(원 단위)으로 다룬다 (ADR-010)")
+                .callMethodWhere(describe(
+                        "Math 반올림 함수",
+                        call -> call.getTargetOwner().isEquivalentTo(Math.class)
+                                && Set.of("round", "floor", "ceil", "rint").contains(call.getName())))
+                .because("실수 반올림 대신 long 정수 연산과 분담 계산기의 끝전 규칙을 쓴다 (ADR-010, POL-01-5)")
                 .allowEmptyShould(true)
                 .check(MAIN);
     }
@@ -277,6 +346,35 @@ class ArchitectureRulesTest {
         assertThat(violations)
                 .as("${}는 SQL 인젝션 위험이 있다. #{}로 바인딩한다 (docs/conventions.md)")
                 .isEmpty();
+    }
+
+    @Test
+    void 매퍼_XML은_SELECT_별표를_쓰지_않는다() throws IOException {
+        assertThat(mapperXmlsMatching(SELECT_STAR))
+                .as("컬럼을 명시한다 (docs/conventions.md 6장)")
+                .isEmpty();
+    }
+
+    @Test
+    void 원장_테이블은_수정하거나_지우지_않는다() throws IOException {
+        assertThat(mapperXmlsMatching(LEDGER_MUTATION))
+                .as("원장(ledger_transaction, ledger_entry)은 INSERT만 한다 (NFR-05, docs/conventions.md 6장)")
+                .isEmpty();
+    }
+
+    private static final Pattern SELECT_STAR =
+            Pattern.compile("(?is)\\bselect\\s+(distinct\\s+)?(\\w+\\.)?\\*|,\\s*(\\w+\\.)?\\*\\s*(,|from\\b)");
+    private static final Pattern LEDGER_MUTATION = Pattern.compile(
+            "(?is)\\bupdate\\s+ledger_(transaction|entry)\\b|\\bdelete\\s+from\\s+ledger_(transaction|entry)\\b");
+
+    private static List<Path> mapperXmlsMatching(Pattern pattern) throws IOException {
+        List<Path> matches = new java.util.ArrayList<>();
+        for (Path xml : mapperXmls()) {
+            if (pattern.matcher(Files.readString(xml)).find()) {
+                matches.add(xml);
+            }
+        }
+        return matches;
     }
 
     private static List<Path> mapperXmls() throws IOException {

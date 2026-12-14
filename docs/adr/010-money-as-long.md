@@ -29,7 +29,7 @@ ADR-003은 DB 금액을 `BIGINT`(원 단위)로 정했다. Java 코드에서 금
 - 덧셈·뺄셈·곱셈은 `Math.addExact`, `Math.subtractExact`, `Math.multiplyExact`를 쓴다.
 - 비율 분담과 끝전 계산은 `payment` 모듈의 분담 계산기 **한 곳에서만** 한다(POL-01-5, ADR-002).
 - "부분 금액의 합 = 전체 금액"을 테스트로 검증한다(아키텍처 5.2 불변식).
-- `float`/`double`은 금지한다(`ArchitectureRulesTest`가 강제).
+- `float`/`double`은 금지한다. `ArchitectureRulesTest`가 필드·파라미터·반환 타입과 `Math.round` 등 반올림 호출을 막는다. 메서드 안의 지역 변수 실수 연산은 정적 검사로 잡지 못하므로 리뷰에서 본다.
 
 ## 포기한 것
 - `Money` 타입의 이점(규칙 집중, 금액·ID 혼동 방지). 금액 계산이 분담 계산기 한 곳에 모이므로 이점보다 변환 비용이 크다고 판단했다.
