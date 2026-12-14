@@ -16,7 +16,7 @@ import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 /**
- * 모든 오류를 ErrorResponse 형식으로 바꾼다.
+ * 모든 오류를 ApiErrorResponse 형식으로 바꾼다.
  * 스프링 MVC 표준 예외(경로 없음, 메서드 불일치, 헤더 누락, 형식 오류, 검증 실패 등)는
  * ResponseEntityExceptionHandler가 원래 상태 코드(4xx)를 정하고, 여기서 본문만 바꾼다.
  */
@@ -26,13 +26,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     @ExceptionHandler(BusinessException.class)
-    ResponseEntity<ErrorResponse> handleBusiness(BusinessException e) {
+    ResponseEntity<ApiErrorResponse> handleBusiness(BusinessException e) {
         log.info("business error: {}", e.errorCode().code());
         return ResponseEntity.status(e.errorCode().status()).body(body(e.errorCode()));
     }
 
     @ExceptionHandler(Exception.class)
-    ResponseEntity<ErrorResponse> handleUnexpected(Exception e) {
+    ResponseEntity<ApiErrorResponse> handleUnexpected(Exception e) {
         log.error("unexpected error", e);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(body(CommonErrorCode.INTERNAL_ERROR));
     }
@@ -63,7 +63,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return CommonErrorCode.INVALID_REQUEST;
     }
 
-    private static ErrorResponse body(ErrorCode code) {
-        return new ErrorResponse(code.code(), code.message(), MDC.get(RequestIdFilter.MDC_KEY));
+    private static ApiErrorResponse body(ErrorCode code) {
+        return new ApiErrorResponse(code.code(), code.message(), MDC.get(RequestIdFilter.MDC_KEY));
     }
 }

@@ -1,6 +1,10 @@
 spring:
   application:
     name: zero
+  jackson:
+    deserialization:
+      # 요청 JSON에서 원시 타입(long 등) 필드가 null이면 0으로 바꾸지 않고 400으로 거절한다.
+      fail-on-null-for-primitives: true
   datasource:
     url: ${ZERO_DB_URL:jdbc:postgresql://127.0.0.1:15432/zero}
     username: ${ZERO_DB_USER:zero}

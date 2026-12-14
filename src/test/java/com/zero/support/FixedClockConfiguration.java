@@ -1,6 +1,6 @@
 package com.zero.support;
 
-import com.zero.common.time.ClockConfig;
+import com.zero.common.time.BusinessTime;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -19,6 +19,6 @@ public class FixedClockConfiguration {
     @Bean
     @Primary
     Clock fixedClock() {
-        return Clock.fixed(NOW.toInstant(), ClockConfig.ZONE);
+        return Clock.fixed(NOW.toInstant(), BusinessTime.ZONE);
     }
 }

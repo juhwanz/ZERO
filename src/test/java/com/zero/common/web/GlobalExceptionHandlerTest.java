@@ -97,6 +97,20 @@ class GlobalExceptionHandlerTest extends IntegrationTest {
                 .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
     }
 
+    @Test
+    void 원시_타입_필드가_null이면_400으로_응답한다() throws Exception {
+        mvc.perform(post("/test/count").contentType(MediaType.APPLICATION_JSON).content("{\"count\": null}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+    }
+
+    @Test
+    void 원시_타입_필드가_없으면_400으로_응답한다() throws Exception {
+        mvc.perform(post("/test/count").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+    }
+
     enum TestErrorCode implements ErrorCode {
         TEST_CONFLICT;
 
@@ -118,6 +132,8 @@ class GlobalExceptionHandlerTest extends IntegrationTest {
 
     record TestRequest(@Positive long amount) {}
 
+    record CountRequest(long count) {}
+
     @RestController
     static class TestController {
 
@@ -134,6 +150,11 @@ class GlobalExceptionHandlerTest extends IntegrationTest {
         @PostMapping("/test/orders")
         String orders(@RequestHeader("Idempotency-Key") String key, @RequestParam long amount) {
             return "ok";
+        }
+
+        @PostMapping("/test/count")
+        long count(@RequestBody CountRequest request) {
+            return request.count();
         }
 
         @PostMapping("/test/validated")

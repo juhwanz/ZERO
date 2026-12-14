@@ -28,19 +28,20 @@ Claude와 Codex가 같은 모양의 코드를 쓰기 위한 규칙이다. **✓ 
 
 ## 3. 타입
 
-- **DTO는 `record`**로 만든다. 입력 검증은 `api`의 요청 DTO에 Bean Validation(`@NotNull`, `@Positive` 등) + 컨트롤러 파라미터 `@Valid`.
+- **DTO는 `record`**로 만든다. 요청 DTO의 숫자 필드에 값이 없거나 `null`이면 400이 난다(`fail-on-null-for-primitives`). 선택 입력이면 `Long` 같은 래퍼 타입을 쓴다. 입력 검증은 `api`의 요청 DTO에 Bean Validation(`@NotNull`, `@Positive` 등) + 컨트롤러 파라미터 `@Valid`.
 - **Lombok은 쓰지 않는다** ✓. `record`와 생성자로 충분하다.
 - **도메인 객체는 setter를 두지 않는다.** 상태 변경은 의미 있는 이름의 메서드로 한다(예: `approve()`, `decline(reason)`).
 - **null**: 없을 수 있는 조회 결과는 `Optional`로 반환한다. 컬렉션은 null 대신 빈 컬렉션. 파라미터에 null을 넘기지 않는다.
 - **금액**: `long`(원 단위) (ADR-010). 실수형 금지 ✓. 연산은 `Math.addExact`·`subtractExact`·`multiplyExact`. 비율 분담과 끝전은 `payment`의 분담 계산기에서만 계산한다.
-- **시간**: 현재 시각은 주입받은 `Clock`에서만 가져온다 ✓ (`OffsetDateTime.now(clock)`). `System.currentTimeMillis()`, `new Date()`, `Clock.system*()`도 금지 ✓(시스템 시계는 `ClockConfig` 빈 하나). 시각은 **`OffsetDateTime` 하나만** 쓴다(DB `timestamptz`, PostgreSQL JDBC 기본 지원). `Instant`·`LocalDateTime`·`ZonedDateTime`은 필드, 파라미터, 반환 타입에 쓰지 않는다 ✓. 경과 시간 측정에는 `System.nanoTime()`을 써도 된다.
-- **시각 비교**: DB에서 읽은 `OffsetDateTime`은 UTC 오프셋(`Z`)으로 돌아온다. 같은 순간이어도 `equals`는 `false`이므로 `isEqual`/`isBefore`/`isAfter`로 비교한다. 테스트는 AssertJ `isAtSameInstantAs`(또는 `isEqualTo`)를 쓰고 JUnit `assertEquals`는 쓰지 않는다. 날짜(영업일)는 `LocalDate`. 기준 시간대는 `ClockConfig.ZONE`(Asia/Seoul).
+- **시간**: 현재 시각은 주입받은 `Clock`에서만 가져온다 ✓ (`OffsetDateTime.now(clock)`). `System.currentTimeMillis()`, `new Date()`, `Clock.system*()`도 금지 ✓(시스템 시계는 `ClockConfig` 빈 하나). 시각은 **`OffsetDateTime` 하나만** 쓴다(DB `timestamptz`, PostgreSQL JDBC 기본 지원). `Instant`·`LocalDateTime`·`ZonedDateTime`은 필드, 파라미터, 반환 타입에 쓰지 않는다. `Optional<Instant>`처럼 타입 인자 안에도 쓰지 않는다 ✓. 경과 시간 측정에는 `System.nanoTime()`을 써도 된다.
+- **날짜(영업일)**: `LocalDate`. 시각에서 날짜를 구할 때는 반드시 `BusinessTime.dateOf(time)`을 쓴다. DB에서 읽은 시각은 UTC라서 `toLocalDate()`를 직접 부르면 서울 0~9시 거래의 날짜가 하루 앞당겨진다. `OffsetDateTime.toLocalDate()`·`toLocalDateTime()`·`toLocalTime()` 직접 호출은 금지 ✓. 기준 시간대는 `BusinessTime.ZONE`(Asia/Seoul).
+- **시각 비교**: DB에서 읽은 `OffsetDateTime`은 UTC 오프셋(`Z`)으로 돌아온다. 같은 순간이어도 `equals`는 `false`이므로 `isEqual`/`isBefore`/`isAfter`로 비교한다. 테스트는 AssertJ `isAtSameInstantAs`(또는 `isEqualTo`)를 쓰고 JUnit `assertEquals`는 쓰지 않는다. 
 - **ID**: `long`. 다른 모듈의 객체는 ID로만 참조한다(ADR-001).
 
 ## 4. 예외와 오류 응답
 
 - 처리할 수 없는 요청은 `BusinessException(ErrorCode)`을 던진다. 전역 핸들러(`GlobalExceptionHandler`)가 응답으로 바꾼다.
-- 오류 응답 형식은 하나다: `{"code": "...", "message": "...", "requestId": "..."}` (`ErrorResponse`).
+- 오류 응답 형식은 하나다: `{"code": "...", "message": "...", "requestId": "..."}` (`ApiErrorResponse`).
 - 스프링 MVC 표준 오류는 원래 상태 코드로 응답한다: 없는 경로 404 `NOT_FOUND`, 메서드 불일치 405 `METHOD_NOT_ALLOWED`, 헤더 누락·형식 오류·검증 실패 400 `INVALID_REQUEST`. 새 컨트롤러에서 이를 따로 처리하지 않는다.
 - 예상하지 못한 예외는 `INTERNAL_ERROR`로 응답하고, 원인은 로그에만 남긴다(응답에 내부 정보를 넣지 않는다).
 - **결제 거절은 예외가 아니다.** 잔액 부족, 계좌 정지, 한도 초과, TIMEOUT은 정상 응답(`DECLINED` + 거절 사유)이다. 예외는 요청 자체가 잘못됐거나(같은 멱등성 키·다른 내용 등) 시스템 오류일 때만 쓴다.
@@ -82,6 +83,6 @@ Claude와 Codex가 같은 모양의 코드를 쓰기 위한 규칙이다. **✓ 
 
 API 명세(06)는 첫 API를 만들 때 작성한다. 그 전까지 기본값:
 - 경로는 `/api/v1/<복수형-리소스>`, JSON 필드는 camelCase.
-- 성공 응답은 감싸지 않고 응답 DTO를 그대로 보낸다. 오류만 `ErrorResponse` 형식이다.
+- 성공 응답은 감싸지 않고 응답 DTO를 그대로 보낸다. 오류만 `ApiErrorResponse` 형식이다.
 - 금액은 JSON 정수(원), 시각은 오프셋이 있는 ISO-8601 문자열.
 - 멱등성 키는 `Idempotency-Key` 헤더(POL-11).

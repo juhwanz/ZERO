@@ -2,18 +2,23 @@ package com.zero;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.codeUnits;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.fields;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noFields;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.tngtech.archunit.base.HasDescription;
+import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
-import com.tngtech.archunit.core.domain.JavaCodeUnit;
+import com.tngtech.archunit.core.domain.JavaType;
+import com.tngtech.archunit.core.domain.properties.HasSourceCodeLocation;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
+import com.zero.common.time.BusinessTime;
 import com.zero.common.time.ClockConfig;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -26,13 +31,12 @@ import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
-import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.apache.ibatis.annotations.Mapper;
 import org.junit.jupiter.api.Test;
@@ -91,32 +95,51 @@ class ArchitectureRulesTest {
 
     @Test
     void 시각_타입은_OffsetDateTime만_쓴다() {
-        noFields()
-                .should()
-                .haveRawType(Instant.class)
-                .orShould()
-                .haveRawType(LocalDateTime.class)
-                .orShould()
-                .haveRawType(ZonedDateTime.class)
+        fields().should(notInvolve(field -> List.of(field.getType())))
                 .because("시각은 OffsetDateTime 하나로 통일한다 (docs/conventions.md 3장)")
                 .allowEmptyShould(true)
                 .check(MAIN);
         codeUnits()
-                .should(notDeclareInSignature(Instant.class, LocalDateTime.class, ZonedDateTime.class))
+                .should(notInvolve(
+                        unit -> Stream.concat(unit.getParameterTypes().stream(), Stream.of(unit.getReturnType()))
+                                .toList()))
                 .because("시각은 OffsetDateTime 하나로 통일한다 (docs/conventions.md 3장)")
                 .allowEmptyShould(true)
                 .check(MAIN);
     }
 
-    private static ArchCondition<JavaCodeUnit> notDeclareInSignature(Class<?>... forbidden) {
-        Set<String> names = Arrays.stream(forbidden).map(Class::getName).collect(Collectors.toSet());
-        return new ArchCondition<>("not declare " + names + " as parameter or return type") {
+    @Test
+    void 시각에서_날짜는_BusinessTime으로만_구한다() {
+        noClasses()
+                .that()
+                .doNotHaveFullyQualifiedName(BusinessTime.class.getName())
+                .should()
+                .callMethod(OffsetDateTime.class, "toLocalDate")
+                .orShould()
+                .callMethod(OffsetDateTime.class, "toLocalDateTime")
+                .orShould()
+                .callMethod(OffsetDateTime.class, "toLocalTime")
+                .because("DB에서 읽은 시각은 UTC라 날짜가 하루 어긋날 수 있다. BusinessTime.dateOf를 쓴다 (docs/conventions.md 3장)")
+                .allowEmptyShould(true)
+                .check(MAIN);
+    }
+
+    private static final Set<String> FORBIDDEN_TIME_TYPES =
+            Set.of(Instant.class.getName(), LocalDateTime.class.getName(), ZonedDateTime.class.getName());
+
+    /** 선언된 타입과 그 타입 인자(Optional<Instant>, List<LocalDateTime> 등)까지 검사한다. */
+    private static <T extends HasDescription & HasSourceCodeLocation> ArchCondition<T> notInvolve(
+            Function<T, List<JavaType>> declaredTypes) {
+        return new ArchCondition<>("not involve " + FORBIDDEN_TIME_TYPES + " in declared types") {
             @Override
-            public void check(JavaCodeUnit unit, ConditionEvents events) {
-                Stream.concat(unit.getRawParameterTypes().stream(), Stream.of(unit.getRawReturnType()))
-                        .filter(type -> names.contains(type.getName()))
-                        .forEach(type -> events.add(
-                                SimpleConditionEvent.violated(unit, unit.getFullName() + " uses " + type.getName())));
+            public void check(T item, ConditionEvents events) {
+                declaredTypes.apply(item).stream()
+                        .flatMap(type -> type.getAllInvolvedRawTypes().stream())
+                        .map(JavaClass::getName)
+                        .filter(FORBIDDEN_TIME_TYPES::contains)
+                        .distinct()
+                        .forEach(name -> events.add(SimpleConditionEvent.violated(
+                                item, item.getDescription() + " uses " + name + " " + item.getSourceCodeLocation())));
             }
         };
     }
