@@ -20,7 +20,7 @@ Claude와 Codex가 같은 모양의 코드를 쓰기 위한 규칙이다. **✓ 
 | --- | --- | --- |
 | 컨트롤러 | `<대상>Controller` | `AuthorizationController` |
 | 서비스 | 유스케이스마다 `<동사><대상>Service` 하나 | `ApprovePaymentService`, `RefundPaymentService` |
-| 매퍼 | `<테이블>Mapper` 인터페이스에 `@Mapper` ✓ + 같은 이름의 XML. XML `namespace`는 인터페이스 전체 이름 | `AccountMapper`, `mapper/ledger/AccountMapper.xml` |
+| 매퍼 | `infrastructure`의 `<테이블>Mapper` 인터페이스에 `@Mapper` ✓ + 같은 이름의 XML. XML `namespace`는 인터페이스 전체 이름 ✓. 다른 용도(변환기 등)에는 `Mapper`라는 이름을 쓰지 않는다 | `AccountMapper`, `mapper/ledger/AccountMapper.xml` |
 | 요청·응답 DTO | `<동작>Request`, `<동작>Response` | `ApproveRequest` |
 | 상태값 | `<대상>Status` enum, DB에는 이름 그대로 저장 | `AuthorizationStatus.APPROVED` |
 | 오류 코드 | 모듈별 `<모듈>ErrorCode` enum, 값은 대문자 스네이크 | `PaymentErrorCode.IDEMPOTENCY_KEY_CONFLICT` |
@@ -33,13 +33,15 @@ Claude와 Codex가 같은 모양의 코드를 쓰기 위한 규칙이다. **✓ 
 - **도메인 객체는 setter를 두지 않는다.** 상태 변경은 의미 있는 이름의 메서드로 한다(예: `approve()`, `decline(reason)`).
 - **null**: 없을 수 있는 조회 결과는 `Optional`로 반환한다. 컬렉션은 null 대신 빈 컬렉션. 파라미터에 null을 넘기지 않는다.
 - **금액**: `long`(원 단위) (ADR-010). 실수형 금지 ✓. 연산은 `Math.addExact`·`subtractExact`·`multiplyExact`. 비율 분담과 끝전은 `payment`의 분담 계산기에서만 계산한다.
-- **시간**: 현재 시각은 주입받은 `Clock`에서만 가져온다 ✓ (`OffsetDateTime.now(clock)`). 시각은 **`OffsetDateTime` 하나만** 쓴다(DB `timestamptz`, PostgreSQL JDBC 기본 지원). `Instant`·`LocalDateTime`·`ZonedDateTime` 필드는 금지 ✓. 날짜(영업일)는 `LocalDate`. 기준 시간대는 `ClockConfig.ZONE`(Asia/Seoul).
+- **시간**: 현재 시각은 주입받은 `Clock`에서만 가져온다 ✓ (`OffsetDateTime.now(clock)`). `System.currentTimeMillis()`, `new Date()`, `Clock.system*()`도 금지 ✓(시스템 시계는 `ClockConfig` 빈 하나). 시각은 **`OffsetDateTime` 하나만** 쓴다(DB `timestamptz`, PostgreSQL JDBC 기본 지원). `Instant`·`LocalDateTime`·`ZonedDateTime`은 필드, 파라미터, 반환 타입에 쓰지 않는다 ✓. 경과 시간 측정에는 `System.nanoTime()`을 써도 된다.
+- **시각 비교**: DB에서 읽은 `OffsetDateTime`은 UTC 오프셋(`Z`)으로 돌아온다. 같은 순간이어도 `equals`는 `false`이므로 `isEqual`/`isBefore`/`isAfter`로 비교한다. 테스트는 AssertJ `isAtSameInstantAs`(또는 `isEqualTo`)를 쓰고 JUnit `assertEquals`는 쓰지 않는다. 날짜(영업일)는 `LocalDate`. 기준 시간대는 `ClockConfig.ZONE`(Asia/Seoul).
 - **ID**: `long`. 다른 모듈의 객체는 ID로만 참조한다(ADR-001).
 
 ## 4. 예외와 오류 응답
 
 - 처리할 수 없는 요청은 `BusinessException(ErrorCode)`을 던진다. 전역 핸들러(`GlobalExceptionHandler`)가 응답으로 바꾼다.
 - 오류 응답 형식은 하나다: `{"code": "...", "message": "...", "requestId": "..."}` (`ErrorResponse`).
+- 스프링 MVC 표준 오류는 원래 상태 코드로 응답한다: 없는 경로 404 `NOT_FOUND`, 메서드 불일치 405 `METHOD_NOT_ALLOWED`, 헤더 누락·형식 오류·검증 실패 400 `INVALID_REQUEST`. 새 컨트롤러에서 이를 따로 처리하지 않는다.
 - 예상하지 못한 예외는 `INTERNAL_ERROR`로 응답하고, 원인은 로그에만 남긴다(응답에 내부 정보를 넣지 않는다).
 - **결제 거절은 예외가 아니다.** 잔액 부족, 계좌 정지, 한도 초과, TIMEOUT은 정상 응답(`DECLINED` + 거절 사유)이다. 예외는 요청 자체가 잘못됐거나(같은 멱등성 키·다른 내용 등) 시스템 오류일 때만 쓴다.
 - 예외를 잡아서 삼키지 않는다. 잡으면 의미 있는 예외로 바꾸거나 로그를 남기고 다시 던진다.
@@ -72,7 +74,7 @@ Claude와 Codex가 같은 모양의 코드를 쓰기 위한 규칙이다. **✓ 
 - 본문은 given / when / then 순서로 쓰고, 빈 줄로 구분한다.
 - 테스트 코드는 필드 주입(`@Autowired`)을 써도 된다. 생성자 주입 규칙은 `src/main`에만 적용된다.
 - 통합 테스트에 `@Transactional` 롤백을 쓰지 않는다. 동시성 테스트와 동작이 달라진다. 정리는 `IntegrationTest`가 한다.
-- 시간이 관련되면 `Clock.fixed(...)`로 고정한다.
+- 시간이 관련되면 시각을 고정한다. 단위 테스트는 `Clock.fixed(...)`를 직접 넘기고, 통합 테스트는 `@Import(FixedClockConfiguration.class)`를 붙인다(`FixedClockConfiguration.NOW`).
 - 금액 로직은 "부분 합 = 전체", "원장 분개 합 = 0" 같은 불변식을 함께 검증한다(아키텍처 5.2).
 - 테스트를 지우거나 기대값을 바꿔서 통과시키지 않는다. 기대값이 틀렸다고 판단하면 근거(POL·ADR)를 적고 사용자에게 확인한다.
 

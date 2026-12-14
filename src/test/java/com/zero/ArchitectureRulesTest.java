@@ -1,23 +1,38 @@
 package com.zero;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.codeUnits;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noFields;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.domain.JavaCodeUnit;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
+import com.tngtech.archunit.lang.ArchCondition;
+import com.tngtech.archunit.lang.ConditionEvents;
+import com.tngtech.archunit.lang.SimpleConditionEvent;
+import com.zero.common.time.ClockConfig;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.Arrays;
+import java.util.Date;
 import java.util.List;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.apache.ibatis.annotations.Mapper;
 import org.junit.jupiter.api.Test;
@@ -30,6 +45,9 @@ class ArchitectureRulesTest {
     private static final JavaClasses MAIN = new ClassFileImporter()
             .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
             .importPackages("com.zero");
+
+    private static final Path MAPPER_DIR = Path.of("src/main/resources/mapper");
+    private static final Pattern NAMESPACE = Pattern.compile("<mapper\\s+namespace=\"([^\"]+)\"");
 
     @Test
     void 현재_시각은_주입받은_Clock에서만_가져온다() {
@@ -44,13 +62,35 @@ class ArchitectureRulesTest {
                 .callMethod(OffsetDateTime.class, "now")
                 .orShould()
                 .callMethod(ZonedDateTime.class, "now")
+                .orShould()
+                .callMethod(LocalTime.class, "now")
+                .orShould()
+                .callMethod(System.class, "currentTimeMillis")
+                .orShould()
+                .callConstructor(Date.class)
                 .because("시각은 주입받은 Clock에서 가져와야 테스트로 고정할 수 있다 (ADR-002, ADR-008). now(clock)을 쓴다")
                 .allowEmptyShould(true)
                 .check(MAIN);
     }
 
     @Test
-    void 시각_필드는_OffsetDateTime만_쓴다() {
+    void 시스템_Clock은_ClockConfig에서만_만든다() {
+        noClasses()
+                .that()
+                .doNotHaveFullyQualifiedName(ClockConfig.class.getName())
+                .should()
+                .callMethod(Clock.class, "systemUTC")
+                .orShould()
+                .callMethod(Clock.class, "systemDefaultZone")
+                .orShould()
+                .callMethod(Clock.class, "system", ZoneId.class)
+                .because("시스템 시계는 ClockConfig의 빈 하나뿐이다. 주입받아 쓴다 (ADR-008)")
+                .allowEmptyShould(true)
+                .check(MAIN);
+    }
+
+    @Test
+    void 시각_타입은_OffsetDateTime만_쓴다() {
         noFields()
                 .should()
                 .haveRawType(Instant.class)
@@ -61,12 +101,32 @@ class ArchitectureRulesTest {
                 .because("시각은 OffsetDateTime 하나로 통일한다 (docs/conventions.md 3장)")
                 .allowEmptyShould(true)
                 .check(MAIN);
+        codeUnits()
+                .should(notDeclareInSignature(Instant.class, LocalDateTime.class, ZonedDateTime.class))
+                .because("시각은 OffsetDateTime 하나로 통일한다 (docs/conventions.md 3장)")
+                .allowEmptyShould(true)
+                .check(MAIN);
+    }
+
+    private static ArchCondition<JavaCodeUnit> notDeclareInSignature(Class<?>... forbidden) {
+        Set<String> names = Arrays.stream(forbidden).map(Class::getName).collect(Collectors.toSet());
+        return new ArchCondition<>("not declare " + names + " as parameter or return type") {
+            @Override
+            public void check(JavaCodeUnit unit, ConditionEvents events) {
+                Stream.concat(unit.getRawParameterTypes().stream(), Stream.of(unit.getRawReturnType()))
+                        .filter(type -> names.contains(type.getName()))
+                        .forEach(type -> events.add(
+                                SimpleConditionEvent.violated(unit, unit.getFullName() + " uses " + type.getName())));
+            }
+        };
     }
 
     @Test
     void 매퍼는_Mapper_어노테이션으로_등록한다() {
         classes()
                 .that()
+                .areInterfaces()
+                .and()
                 .resideInAPackage("..infrastructure..")
                 .and()
                 .haveSimpleNameEndingWith("Mapper")
@@ -75,6 +135,30 @@ class ArchitectureRulesTest {
                 .because("매퍼 등록 방식은 @Mapper 하나로 통일한다 (docs/conventions.md 6장)")
                 .allowEmptyShould(true)
                 .check(MAIN);
+        classes()
+                .that()
+                .areAnnotatedWith(Mapper.class)
+                .should()
+                .beInterfaces()
+                .andShould()
+                .resideInAPackage("..infrastructure..")
+                .andShould()
+                .haveSimpleNameEndingWith("Mapper")
+                .because("매퍼는 infrastructure의 <테이블>Mapper 인터페이스다 (docs/conventions.md 2장)")
+                .allowEmptyShould(true)
+                .check(MAIN);
+    }
+
+    @Test
+    void 매퍼_XML의_namespace는_Mapper_인터페이스의_전체_이름이다() throws IOException {
+        for (Path xml : mapperXmls()) {
+            Matcher m = NAMESPACE.matcher(Files.readString(xml));
+            assertThat(m.find()).as("%s에 namespace가 없다", xml).isTrue();
+            String namespace = m.group(1);
+            assertThat(MAIN.contain(namespace) && MAIN.get(namespace).isAnnotatedWith(Mapper.class))
+                    .as("%s의 namespace %s는 @Mapper 인터페이스의 전체 이름이어야 한다", xml, namespace)
+                    .isTrue();
+        }
     }
 
     @Test
@@ -150,17 +234,20 @@ class ArchitectureRulesTest {
 
     @Test
     void 매퍼_XML은_문자열_치환_없이_바인딩만_쓴다() throws IOException {
-        Path mapperDir = Path.of("src/main/resources/mapper");
-        if (!Files.exists(mapperDir)) {
-            return;
+        List<Path> violations = mapperXmls().stream()
+                .filter(ArchitectureRulesTest::containsStringSubstitution)
+                .toList();
+        assertThat(violations)
+                .as("${}는 SQL 인젝션 위험이 있다. #{}로 바인딩한다 (docs/conventions.md)")
+                .isEmpty();
+    }
+
+    private static List<Path> mapperXmls() throws IOException {
+        if (!Files.exists(MAPPER_DIR)) {
+            return List.of();
         }
-        try (Stream<Path> files = Files.walk(mapperDir)) {
-            List<Path> violations = files.filter(p -> p.toString().endsWith(".xml"))
-                    .filter(ArchitectureRulesTest::containsStringSubstitution)
-                    .toList();
-            assertThat(violations)
-                    .as("${}는 SQL 인젝션 위험이 있다. #{}로 바인딩한다 (docs/conventions.md)")
-                    .isEmpty();
+        try (Stream<Path> files = Files.walk(MAPPER_DIR)) {
+            return files.filter(p -> p.toString().endsWith(".xml")).toList();
         }
     }
 
