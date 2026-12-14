@@ -28,14 +28,15 @@ Claude와 Codex가 같은 모양의 코드를 쓰기 위한 규칙이다. **✓ 
 
 ## 3. 타입
 
-- **DTO는 `record`**로 만든다. 요청 DTO의 숫자 필드에 값이 없거나 `null`이면 400이 난다(`fail-on-null-for-primitives`). 선택 입력이면 `Long` 같은 래퍼 타입을 쓴다. 입력 검증은 `api`의 요청 DTO에 Bean Validation(`@NotNull`, `@Positive` 등) + 컨트롤러 파라미터 `@Valid`.
+- **DTO는 `record`**로 만든다. 요청 DTO의 숫자 필드에 값이 없거나 `null`이면 400이 난다(`fail-on-null-for-primitives`). 선택 입력이면 `Long` 같은 래퍼 타입을 쓴다. 이 설정은 앱 전체 JSON에 적용되므로, 외부 API 응답을 읽는 DTO도 `null`이 올 수 있는 필드는 래퍼 타입으로 만든다. 입력 검증은 `api`의 요청 DTO에 Bean Validation(`@NotNull`, `@Positive` 등) + 컨트롤러 파라미터 `@Valid`.
 - **Lombok은 쓰지 않는다** ✓. `record`와 생성자로 충분하다.
 - **도메인 객체는 setter를 두지 않는다.** 상태 변경은 의미 있는 이름의 메서드로 한다(예: `approve()`, `decline(reason)`).
 - **null**: 없을 수 있는 조회 결과는 `Optional`로 반환한다. 컬렉션은 null 대신 빈 컬렉션. 파라미터에 null을 넘기지 않는다.
 - **금액**: `long`(원 단위) (ADR-010). 실수형 금지 ✓. 연산은 `Math.addExact`·`subtractExact`·`multiplyExact`. 비율 분담과 끝전은 `payment`의 분담 계산기에서만 계산한다.
 - **시간**: 현재 시각은 주입받은 `Clock`에서만 가져온다 ✓ (`OffsetDateTime.now(clock)`). `System.currentTimeMillis()`, `new Date()`, `Clock.system*()`도 금지 ✓(시스템 시계는 `ClockConfig` 빈 하나). 시각은 **`OffsetDateTime` 하나만** 쓴다(DB `timestamptz`, PostgreSQL JDBC 기본 지원). `Instant`·`LocalDateTime`·`ZonedDateTime`은 필드, 파라미터, 반환 타입에 쓰지 않는다. `Optional<Instant>`처럼 타입 인자 안에도 쓰지 않는다 ✓. 경과 시간 측정에는 `System.nanoTime()`을 써도 된다.
 - **날짜(영업일)**: `LocalDate`. 시각에서 날짜를 구할 때는 반드시 `BusinessTime.dateOf(time)`을 쓴다. DB에서 읽은 시각은 UTC라서 `toLocalDate()`를 직접 부르면 서울 0~9시 거래의 날짜가 하루 앞당겨진다. `OffsetDateTime.toLocalDate()`·`toLocalDateTime()`·`toLocalTime()` 직접 호출은 금지 ✓. 기준 시간대는 `BusinessTime.ZONE`(Asia/Seoul).
-- **시각 비교**: DB에서 읽은 `OffsetDateTime`은 UTC 오프셋(`Z`)으로 돌아온다. 같은 순간이어도 `equals`는 `false`이므로 `isEqual`/`isBefore`/`isAfter`로 비교한다. 테스트는 AssertJ `isAtSameInstantAs`(또는 `isEqualTo`)를 쓰고 JUnit `assertEquals`는 쓰지 않는다. 
+- **DB와 시간대**: DB 세션 시간대는 `Asia/Seoul`로 고정된다(`connection-init-sql`). SQL의 `::date`, `date_trunc`, `CURRENT_DATE`는 서울 기준이다. MyBatis로 읽은 `OffsetDateTime`은 서울 오프셋(+09:00)으로 바뀌어 온다(`OffsetDateTimeTypeHandler`). `JdbcTemplate`로 직접 읽으면 UTC로 오므로 앱 코드에서는 매퍼만 쓴다.
+- **시각 비교**: 오프셋이 다른 `OffsetDateTime`은 같은 순간이어도 `equals`가 `false`다(예: 요청으로 받은 `+00:00` 값). 그러므로 `isEqual`/`isBefore`/`isAfter`로 비교한다. 테스트는 AssertJ `isAtSameInstantAs`(또는 `isEqualTo`)를 쓰고 JUnit `assertEquals`는 쓰지 않는다. 
 - **ID**: `long`. 다른 모듈의 객체는 ID로만 참조한다(ADR-001).
 
 ## 4. 예외와 오류 응답
