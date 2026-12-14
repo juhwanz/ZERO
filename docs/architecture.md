@@ -41,7 +41,7 @@
 ### 모듈 경계 규칙 (Spring Modulith 테스트로 강제)
 
 - 다른 모듈은 공개된 서비스로만 호출한다. 다른 모듈의 리포지토리나 내부 클래스를 직접 쓰지 않는다.
-- 공개 범위: 모듈 최상위 패키지의 타입만 다른 모듈에서 쓸 수 있다. 하위 패키지(`api`, `application`, `domain`, `infrastructure`)는 내부 전용이다(Spring Modulith 기본 규칙).
+- 공개 범위: 모듈 최상위 패키지의 타입만 다른 모듈에서 쓸 수 있다. 하위 패키지(`api`, `application`, `domain`, `infrastructure`)는 내부 전용이다(Spring Modulith 기본 규칙). 단 `common`은 `Type.OPEN`이라 하위 패키지까지 모두 공개된다.
 - 허용 의존은 각 모듈의 `package-info.java`(`@ApplicationModule(allowedDependencies = ...)`)에 선언한다. 의존 방향을 바꾸려면 ADR을 먼저 고친다.
 - 모듈 사이는 ID로만 참조한다. DB 외래 키는 유지한다.
 - 의존 방향: `authorization → payment → couple / ledger / settlement`. `notification`은 이벤트만 받는다. 순환 참조 금지.
