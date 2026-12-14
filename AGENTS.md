@@ -22,7 +22,8 @@ Claude Code와 Codex가 함께 작업한다. 이 파일이 두 에이전트 공�
 
 ## Conventions
 
-- Java 21, Spring Boot 3.5, JDBC(JPA 아님), Flyway, PostgreSQL 17, Spring Modulith.
+- Java 21, Spring Boot 3.5, MyBatis(JPA 아님, ADR-009), Flyway, PostgreSQL 17, Spring Modulith.
+- 매퍼 인터페이스는 모듈의 `infrastructure`, XML은 `src/main/resources/mapper/<모듈>/`. 매퍼마다 Testcontainers 통합 테스트를 둔다.
 - 포맷은 palantir-java-format(Spotless)이 정한다. 손으로 맞추지 말고 `spotlessApply`를 쓴다.
 - 모듈: `com.zero.<모듈>`(authorization, payment, couple, ledger, settlement, notification, common). 허용된 의존 방향은 각 모듈의 `package-info.java`에 있고 `ModularityTest`가 강제한다.
 - 다른 모듈에 공개할 타입(서비스, DTO, 이벤트)은 **모듈 최상위 패키지**에 둔다. 하위 패키지(`api`, `application`, `domain`, `infrastructure`)는 모듈 내부 전용이다.
