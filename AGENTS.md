@@ -3,6 +3,14 @@
 같은 은행의 개인계좌 두 개에서 정해진 비율로 나눠 출금하는 체크카드 모의 프로젝트.
 Claude Code와 Codex가 함께 작업한다. 이 파일이 두 에이전트 공통 규칙의 원본이다.
 
+## Docs
+
+작업 전에 필요한 문서를 읽는다. 목록과 관리 규칙은 `docs/README.md`.
+
+- `docs/policy.md`: 서비스 정책(POL)
+- `docs/architecture.md`: 모듈 구조, 흐름, 불변식, 테스트 전략
+- `docs/adr/`: 설계 결정과 이유
+
 ## Commands
 
 - 로컬 DB: `docker compose up -d --wait` (PostgreSQL `127.0.0.1:15432`)
