@@ -3,5 +3,20 @@
     "deny": [
       "Edit(/src/main/resources/db/migration/V1__init.sql)"
     ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=$(jq -r '.tool_input.file_path // empty'); case \"$f\" in *.java) cd \"$CLAUDE_PROJECT_DIR\" && ./gradlew -q spotlessApply -PspotlessIdeHook=\"$f\" >/dev/null 2>&1 || true ;; esac",
+            "timeout": 60,
+            "statusMessage": "Java 포맷 적용 중"
+          }
+        ]
+      }
+    ]
   }
 }

@@ -15,14 +15,17 @@ Claude Code와 Codex가 함께 작업한다. 이 파일이 두 에이전트 공�
 
 - 로컬 DB: `docker compose up -d --wait` (PostgreSQL `127.0.0.1:15432`)
 - 실행: `./gradlew bootRun` (포트 `18080`)
-- 전체 테스트: `./gradlew test`
+- 전체 검사(포맷 + 테스트, CI와 동일): `./gradlew check`
+- 포맷 자동 수정: `./gradlew spotlessApply`
 - 테스트 하나: `./gradlew test --tests '<패키지>.<테스트클래스>'`
 - DB 확인: `docker compose exec postgres psql -U zero -d zero -c '\dt'`
 
 ## Conventions
 
-- Java 21, Spring Boot 3.5, JDBC(JPA 아님), Flyway, PostgreSQL 17.
-- 패키지: `com.zero.<도메인>`, 여러 도메인이 함께 쓰는 코드는 `com.zero.common`.
+- Java 21, Spring Boot 3.5, JDBC(JPA 아님), Flyway, PostgreSQL 17, Spring Modulith.
+- 포맷은 palantir-java-format(Spotless)이 정한다. 손으로 맞추지 말고 `spotlessApply`를 쓴다.
+- 모듈: `com.zero.<모듈>`(authorization, payment, couple, ledger, settlement, notification, common). 허용된 의존 방향은 각 모듈의 `package-info.java`에 있고 `ModularityTest`가 강제한다.
+- 다른 모듈에 공개할 타입(서비스, DTO, 이벤트)은 **모듈 최상위 패키지**에 둔다. 하위 패키지(`api`, `application`, `domain`, `infrastructure`)는 모듈 내부 전용이다.
 - 테스트 메서드 이름은 한국어 문장 형태로 쓴다. 예: `헤더가_없으면_새_ID를_만든다`
 - 금액은 원 단위 정수(`long` / `BIGINT`)로 다룬다. 실수형은 쓰지 않는다.
 - 주석과 문서는 한국어로 쓴다.
@@ -34,6 +37,13 @@ Claude Code와 Codex가 함께 작업한다. 이 파일이 두 에이전트 공�
 - 출금·결제 로직을 바꾸면, 실패 상황(잔액 부족, 중간 예외, 같은 요청 재전송) 뒤에 두 계좌 잔액과 원장 내역이 맞는지 확인하는 테스트를 함께 둔다.
 - 도메인 규칙은 `docs/policy.md`(POL 번호)를 따른다. Notion 정책서와 다르면 `docs/policy.md`가 맞다. **미결정** 규칙은 임의로 정하지 말고 사용자에게 묻는다.
 - 스키마의 기준 문서는 README에 링크된 Notion ERD다. 스키마와 ERD가 다르면 임의로 맞추지 말고 사용자에게 알린다.
+
+## Skills
+
+반복 절차는 `.agents/skills/`에 있다(Claude는 `.claude/skills/`로 같은 파일을 읽는다).
+
+- `add-migration`: DB 스키마 변경
+- `handoff`: 작업 인계(`HANDOFF.md` 작성)
 
 ## Git
 
@@ -53,7 +63,7 @@ Claude Code와 Codex가 함께 작업한다. 이 파일이 두 에이전트 공�
    - 한 일 / 남은 일
    - 시도했다가 실패한 것과 그 이유
    작업을 시작할 때 이 파일이 있으면 먼저 읽는다.
-5. **완료 기준은 `./gradlew test` 통과다.** 통과하지 못하면 완료라고 보고하지 않는다.
+5. **완료 기준은 `./gradlew check` 통과다.** 통과하지 못하면 완료라고 보고하지 않는다.
 
 ## Code Review Rules
 

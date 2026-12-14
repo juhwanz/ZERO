@@ -17,6 +17,18 @@ docker compose up -d --wait
 docker compose exec postgres psql -U zero -d zero -c '\dt'
 ```
 
+## 개발 환경
+
+처음 클론한 뒤 한 번 실행한다. 커밋 전에 포맷 검사가 돈다.
+
+```shell
+git config core.hooksPath .githooks
+```
+
+- 전체 검사(CI와 동일): `./gradlew check`
+- 포맷 자동 수정: `./gradlew spotlessApply`
+- AI 에이전트 작업 규칙: [AGENTS.md](AGENTS.md), 설계 문서: [docs/](docs/README.md)
+
 ## 구현 범위
 
 [Notion ERD v1.4](https://app.notion.com/p/05-4326a9dfffa481178473f8687c6c65b9)의 1단계 테이블 9개를 초기 스키마에 반영했다. 현재는 DB 연결과 스키마 초기화까지 갖췄으며, 결제 API와 출금 로직은 구현 전이다.

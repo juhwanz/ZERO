@@ -1,0 +1,9 @@
+#!/bin/sh
+# 커밋 전 포맷 검사. 실패하면 ./gradlew spotlessApply 로 고친 뒤 다시 커밋한다.
+# 설치: git config core.hooksPath .githooks
+if git diff --cached --name-only | grep -q '\.java$\|\.gradle$'; then
+  ./gradlew -q spotlessCheck || {
+    echo "포맷 검사 실패: ./gradlew spotlessApply 를 실행한 뒤 다시 커밋하세요." >&2
+    exit 1
+  }
+fi
