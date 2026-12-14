@@ -1,5 +1,6 @@
 package com.zero;
 
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noFields;
@@ -18,6 +19,7 @@ import java.time.OffsetDateTime;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.stream.Stream;
+import org.apache.ibatis.annotations.Mapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,6 +45,45 @@ class ArchitectureRulesTest {
                 .orShould()
                 .callMethod(ZonedDateTime.class, "now")
                 .because("시각은 주입받은 Clock에서 가져와야 테스트로 고정할 수 있다 (ADR-002, ADR-008). now(clock)을 쓴다")
+                .allowEmptyShould(true)
+                .check(MAIN);
+    }
+
+    @Test
+    void 시각_필드는_OffsetDateTime만_쓴다() {
+        noFields()
+                .should()
+                .haveRawType(Instant.class)
+                .orShould()
+                .haveRawType(LocalDateTime.class)
+                .orShould()
+                .haveRawType(ZonedDateTime.class)
+                .because("시각은 OffsetDateTime 하나로 통일한다 (docs/conventions.md 3장)")
+                .allowEmptyShould(true)
+                .check(MAIN);
+    }
+
+    @Test
+    void 매퍼는_Mapper_어노테이션으로_등록한다() {
+        classes()
+                .that()
+                .resideInAPackage("..infrastructure..")
+                .and()
+                .haveSimpleNameEndingWith("Mapper")
+                .should()
+                .beAnnotatedWith(Mapper.class)
+                .because("매퍼 등록 방식은 @Mapper 하나로 통일한다 (docs/conventions.md 6장)")
+                .allowEmptyShould(true)
+                .check(MAIN);
+    }
+
+    @Test
+    void Lombok을_쓰지_않는다() {
+        noClasses()
+                .should()
+                .dependOnClassesThat()
+                .resideInAPackage("lombok..")
+                .because("record와 생성자로 충분하다 (docs/conventions.md 3장)")
                 .allowEmptyShould(true)
                 .check(MAIN);
     }

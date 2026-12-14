@@ -19,8 +19,8 @@ Claude와 Codex가 같은 모양의 코드를 쓰기 위한 규칙이다. **✓ 
 | 대상 | 규칙 | 예 |
 | --- | --- | --- |
 | 컨트롤러 | `<대상>Controller` | `AuthorizationController` |
-| 서비스 | `<대상>Service` (유스케이스가 크면 `<동사><대상>Service`) | `ApprovePaymentService` |
-| 매퍼 | `<테이블>Mapper` + 같은 이름의 XML | `AccountMapper`, `mapper/ledger/AccountMapper.xml` |
+| 서비스 | 유스케이스마다 `<동사><대상>Service` 하나 | `ApprovePaymentService`, `RefundPaymentService` |
+| 매퍼 | `<테이블>Mapper` 인터페이스에 `@Mapper` ✓ + 같은 이름의 XML. XML `namespace`는 인터페이스 전체 이름 | `AccountMapper`, `mapper/ledger/AccountMapper.xml` |
 | 요청·응답 DTO | `<동작>Request`, `<동작>Response` | `ApproveRequest` |
 | 상태값 | `<대상>Status` enum, DB에는 이름 그대로 저장 | `AuthorizationStatus.APPROVED` |
 | 오류 코드 | 모듈별 `<모듈>ErrorCode` enum, 값은 대문자 스네이크 | `PaymentErrorCode.IDEMPOTENCY_KEY_CONFLICT` |
@@ -28,11 +28,12 @@ Claude와 Codex가 같은 모양의 코드를 쓰기 위한 규칙이다. **✓ 
 
 ## 3. 타입
 
-- **DTO는 `record`**로 만든다.
+- **DTO는 `record`**로 만든다. 입력 검증은 `api`의 요청 DTO에 Bean Validation(`@NotNull`, `@Positive` 등) + 컨트롤러 파라미터 `@Valid`.
+- **Lombok은 쓰지 않는다** ✓. `record`와 생성자로 충분하다.
 - **도메인 객체는 setter를 두지 않는다.** 상태 변경은 의미 있는 이름의 메서드로 한다(예: `approve()`, `decline(reason)`).
 - **null**: 없을 수 있는 조회 결과는 `Optional`로 반환한다. 컬렉션은 null 대신 빈 컬렉션. 파라미터에 null을 넘기지 않는다.
 - **금액**: `long`(원 단위) (ADR-010). 실수형 금지 ✓. 연산은 `Math.addExact`·`subtractExact`·`multiplyExact`. 비율 분담과 끝전은 `payment`의 분담 계산기에서만 계산한다.
-- **시간**: 현재 시각은 주입받은 `Clock`에서만 가져온다 ✓ (`LocalDateTime.now(clock)`처럼). 시각은 `Instant`/`OffsetDateTime`(DB `timestamptz`), 영업일은 `LocalDate`. 기준 시간대는 `ClockConfig.ZONE`(Asia/Seoul).
+- **시간**: 현재 시각은 주입받은 `Clock`에서만 가져온다 ✓ (`OffsetDateTime.now(clock)`). 시각은 **`OffsetDateTime` 하나만** 쓴다(DB `timestamptz`, PostgreSQL JDBC 기본 지원). `Instant`·`LocalDateTime`·`ZonedDateTime` 필드는 금지 ✓. 날짜(영업일)는 `LocalDate`. 기준 시간대는 `ClockConfig.ZONE`(Asia/Seoul).
 - **ID**: `long`. 다른 모듈의 객체는 ID로만 참조한다(ADR-001).
 
 ## 4. 예외와 오류 응답
@@ -57,17 +58,20 @@ Claude와 Codex가 같은 모양의 코드를 쓰기 위한 규칙이다. **✓ 
 - 잠금 쿼리는 `ORDER BY id` + `FOR UPDATE`로 항상 같은 순서로 잠근다(ADR-004).
 - 잠금 대기 제한은 트랜잭션 안에서 `SET LOCAL lock_timeout`으로 건다.
 - 원장(`ledger_*`)에는 INSERT만 쓴다. UPDATE·DELETE 매퍼를 만들지 않는다(NFR-05).
-- 매퍼마다 Testcontainers 통합 테스트를 둔다.
+- 매퍼는 `@Mapper`로 등록한다. `@MapperScan`은 쓰지 않는다.
+- 매퍼마다 통합 테스트를 둔다(7장).
 
 ## 7. 테스트
 
 | 종류 | 대상 | 방법 |
 | --- | --- | --- |
 | 단위 | `domain` 순수 객체 | 스프링 없이 `new`로 생성. 가장 많이 쓴다 |
-| 통합 | 매퍼, 서비스, 동시성 | `@SpringBootTest` + `@Import(TestcontainersConfiguration.class)` |
+| 통합 | 매퍼, 서비스, 동시성 | `IntegrationTest`를 상속한다. 테스트마다 시작 전에 모든 테이블을 비우므로 다른 테스트의 데이터에 기대지 않는다 |
 | 웹 | 컨트롤러, 오류 응답 | MockMvc |
 
 - 본문은 given / when / then 순서로 쓰고, 빈 줄로 구분한다.
+- 테스트 코드는 필드 주입(`@Autowired`)을 써도 된다. 생성자 주입 규칙은 `src/main`에만 적용된다.
+- 통합 테스트에 `@Transactional` 롤백을 쓰지 않는다. 동시성 테스트와 동작이 달라진다. 정리는 `IntegrationTest`가 한다.
 - 시간이 관련되면 `Clock.fixed(...)`로 고정한다.
 - 금액 로직은 "부분 합 = 전체", "원장 분개 합 = 0" 같은 불변식을 함께 검증한다(아키텍처 5.2).
 - 테스트를 지우거나 기대값을 바꿔서 통과시키지 않는다. 기대값이 틀렸다고 판단하면 근거(POL·ADR)를 적고 사용자에게 확인한다.
@@ -76,5 +80,6 @@ Claude와 Codex가 같은 모양의 코드를 쓰기 위한 규칙이다. **✓ 
 
 API 명세(06)는 첫 API를 만들 때 작성한다. 그 전까지 기본값:
 - 경로는 `/api/v1/<복수형-리소스>`, JSON 필드는 camelCase.
+- 성공 응답은 감싸지 않고 응답 DTO를 그대로 보낸다. 오류만 `ErrorResponse` 형식이다.
 - 금액은 JSON 정수(원), 시각은 오프셋이 있는 ISO-8601 문자열.
 - 멱등성 키는 `Idempotency-Key` 헤더(POL-11).
