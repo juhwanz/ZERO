@@ -1,0 +1,9 @@
+spring:
+  application:
+    name: zero
+  datasource:
+    url: ${ZERO_DB_URL:jdbc:postgresql://127.0.0.1:15432/zero}
+    username: ${ZERO_DB_USER:zero}
+    password: ${ZERO_DB_PASSWORD:zero_local}
+server:
+  port: ${ZERO_PORT:18080}
