@@ -1,12 +1,21 @@
 spring:
   application:
     name: zero
+  jackson:
+    deserialization:
+      # 요청 JSON에서 원시 타입(long 등) 필드가 null이면 0으로 바꾸지 않고 400으로 거절한다.
+      fail-on-null-for-primitives: true
   datasource:
     url: ${ZERO_DB_URL:jdbc:postgresql://127.0.0.1:15432/zero}
     username: ${ZERO_DB_USER:zero}
     password: ${ZERO_DB_PASSWORD:zero_local}
+    hikari:
+      # JDBC 드라이버는 JVM 기본 시간대를 세션 시간대로 쓴다. 서버 설정과 상관없이 SQL 날짜 계산을 서울 기준으로 고정한다.
+      connection-init-sql: SET TIME ZONE 'Asia/Seoul'
 mybatis:
   mapper-locations: classpath:mapper/**/*.xml
+  # OffsetDateTime을 서울 오프셋으로 읽는다(OffsetDateTimeTypeHandler).
+  type-handlers-package: com.zero.common.persistence
   configuration:
     map-underscore-to-camel-case: true
 server:

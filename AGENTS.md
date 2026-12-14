@@ -31,7 +31,7 @@ Claude Code와 Codex가 함께 작업한다. 이 파일이 두 에이전트 공�
 - 포맷은 palantir-java-format(Spotless)이 정한다. 손으로 맞추지 말고 `spotlessApply`를 쓴다.
 - 모듈: `com.zero.<모듈>`(authorization, payment, couple, ledger, settlement, notification, common). 허용된 의존 방향은 각 모듈의 `package-info.java`에 있고 `ModularityTest`가 강제한다.
 - 다른 모듈에 공개할 타입(서비스, DTO, 이벤트)은 **모듈 최상위 패키지**에 둔다. 하위 패키지(`api`, `application`, `domain`, `infrastructure`)는 모듈 내부 전용이다. 예외: `common`은 전체 공개 모듈이라 하위 패키지(예: `common.web`)도 모든 모듈이 쓸 수 있다.
-- 세부 코드 규칙은 `docs/conventions.md`. 그중 시간(`Clock`), 필드 주입, 트랜잭션 위치, 실수형, 도메인 의존성, `${}`는 `ArchitectureRulesTest`가 강제한다.
+- 세부 코드 규칙은 `docs/conventions.md`. ✓ 표시된 규칙(시간, 주입 방식, 트랜잭션 위치, 실수형, 도메인 의존성, 공개 API 위치, 매퍼, SQL 등)은 `ArchitectureRulesTest`가 강제한다.
 - 금액은 원 단위 `long`(ADR-010). 결제 거절은 예외가 아니라 정상 응답(DECLINED + 사유)이다.
 - 주석과 문서는 한국어로 쓴다.
 - 의존성 추가는 먼저 사용자에게 묻는다.
@@ -74,3 +74,4 @@ Claude Code와 Codex가 함께 작업한다. 이 파일이 두 에이전트 공�
 ## Code Review Rules
 
 - 우선순위: 정확성(잔액·원장 불일치, 동시성, 멱등성) > 보안(입력 검증, 로그 위조) > 테스트 누락 > 가독성.
+- 테스트가 강제하지 못하는 규칙은 `docs/conventions.md` 9장 점검 목록으로 확인한다.

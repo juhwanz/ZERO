@@ -3,21 +3,12 @@ package com.zero.db;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.zero.support.TestcontainersConfiguration;
+import com.zero.support.IntegrationTest;
 import java.util.List;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.jdbc.core.JdbcTemplate;
 
-@SpringBootTest
-@Import(TestcontainersConfiguration.class)
-class FlywayMigrationTest {
-
-    @Autowired
-    JdbcTemplate jdbc;
+class FlywayMigrationTest extends IntegrationTest {
 
     @Test
     void 앱이_뜨면_마이그레이션으로_1단계_테이블이_모두_생긴다() {
