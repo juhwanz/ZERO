@@ -28,3 +28,5 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
       - name: Check (format + tests)
         run: ./gradlew check
+      - name: Smoke (앱 기동 + 헬스 체크)
+        run: ./scripts/smoke.sh
