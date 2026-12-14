@@ -8,6 +8,10 @@ updates:
     groups:
       spring:
         patterns: ["org.springframework*"]
+    ignore:
+      # 메이저 업그레이드(Spring Boot 4, Gradle 9 등)는 ADR로 검토한 뒤 직접 올린다.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

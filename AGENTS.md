@@ -9,6 +9,7 @@ Claude Code와 Codex가 함께 작업한다. 이 파일이 두 에이전트 공�
 
 - `docs/policy.md`: 서비스 정책(POL)
 - `docs/architecture.md`: 모듈 구조, 흐름, 불변식, 테스트 전략
+- `docs/erd.md`: 데이터 모델, 앞으로 만들 테이블, 현재 스키마와 설계의 차이
 - `docs/adr/`: 설계 결정과 이유
 
 ## Commands
@@ -34,10 +35,10 @@ Claude Code와 Codex가 함께 작업한다. 이 파일이 두 에이전트 공�
 
 ## Gotchas
 
-- 이미 커밋된 Flyway 마이그레이션(`V1__init.sql` 등)은 수정하지 않는다. 변경은 새 버전 파일로 추가한다. 새 마이그레이션을 커밋하면 `.claude/settings.json`의 deny 목록에도 추가한다.
+- `main`에 머지된 Flyway 마이그레이션은 수정하지 않는다(CI가 막는다). 변경은 새 버전 파일로 추가한다(`add-migration` 스킬).
 - 출금·결제 로직을 바꾸면, 실패 상황(잔액 부족, 중간 예외, 같은 요청 재전송) 뒤에 두 계좌 잔액과 원장 내역이 맞는지 확인하는 테스트를 함께 둔다.
 - 도메인 규칙은 `docs/policy.md`(POL 번호)를 따른다. Notion 정책서와 다르면 `docs/policy.md`가 맞다. **미결정** 규칙은 임의로 정하지 말고 사용자에게 묻는다.
-- 스키마의 기준 문서는 README에 링크된 Notion ERD다. 스키마와 ERD가 다르면 임의로 맞추지 말고 사용자에게 알린다.
+- 스키마는 마이그레이션이 기준이고, 설계 의도와 앞으로 만들 테이블은 `docs/erd.md`에 있다. `docs/erd.md` 3장의 차이 항목은 임의로 맞추지 말고, 해당 기능을 구현할 때 사용자에게 확인한다.
 
 ## Skills
 

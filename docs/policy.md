@@ -12,8 +12,8 @@
 | --- | --- | --- |
 | 공동 결제 계좌 | 카드 뒤의 커플 전용 내부 계좌. 결제가 끝나면 잔액은 항상 0원 | `account.type = PASS_THROUGH` |
 | 출금 계좌 | 각자 커플 결제용으로 지정한 본인 개인계좌 | `couple_member.linked_account_id` |
-| 원래 몫 | 분담 비율대로 계산한 각자의 부담액 | `payment_split.share_amount` |
-| 실제 출금액 | 대납·상계를 반영해 실제로 빠져나간 금액 | `payment_split.withdrawn_amount` |
+| 원래 몫 | 분담 비율대로 계산한 각자의 부담액 | `payment_split.planned_amount` |
+| 실제 출금액 | 대납·상계를 반영해 실제로 빠져나간 금액 | `payment_split.actual_debit_amount` |
 | 대납 | 한쪽 잔액이 부족할 때 상대가 부족분을 대신 내는 것 | |
 | 미정산 | 대납으로 생긴, 한 사람이 다른 사람에게 갚아야 할 금액 | |
 | 상계 | 다음 결제의 분담 비율을 조정해 미정산을 갚는 것 | |
