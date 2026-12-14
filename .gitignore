@@ -4,3 +4,5 @@ build/
 *.iml
 .env
 .DS_Store
+CLAUDE.local.md
+HANDOFF.md
