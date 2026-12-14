@@ -29,7 +29,7 @@ Claude Code와 Codex가 함께 작업한다. 이 파일이 두 에이전트 공�
 - 매퍼 인터페이스는 모듈의 `infrastructure`, XML은 `src/main/resources/mapper/<모듈>/`. 매퍼마다 Testcontainers 통합 테스트를 둔다.
 - 포맷은 palantir-java-format(Spotless)이 정한다. 손으로 맞추지 말고 `spotlessApply`를 쓴다.
 - 모듈: `com.zero.<모듈>`(authorization, payment, couple, ledger, settlement, notification, common). 허용된 의존 방향은 각 모듈의 `package-info.java`에 있고 `ModularityTest`가 강제한다.
-- 다른 모듈에 공개할 타입(서비스, DTO, 이벤트)은 **모듈 최상위 패키지**에 둔다. 하위 패키지(`api`, `application`, `domain`, `infrastructure`)는 모듈 내부 전용이다.
+- 다른 모듈에 공개할 타입(서비스, DTO, 이벤트)은 **모듈 최상위 패키지**에 둔다. 하위 패키지(`api`, `application`, `domain`, `infrastructure`)는 모듈 내부 전용이다. 예외: `common`은 전체 공개 모듈이라 하위 패키지(예: `common.web`)도 모든 모듈이 쓸 수 있다.
 - 테스트 메서드 이름은 한국어 문장 형태로 쓴다. 예: `헤더가_없으면_새_ID를_만든다`
 - 금액은 원 단위 정수(`long` / `BIGINT`)로 다룬다. 실수형은 쓰지 않는다.
 - 주석과 문서는 한국어로 쓴다.
@@ -53,7 +53,7 @@ Claude Code와 Codex가 함께 작업한다. 이 파일이 두 에이전트 공�
 
 - 브랜치: `feat/<이슈번호>-<짧은-설명>` (수정은 `fix/`, 설정·잡일은 `chore/`)
 - 커밋 제목: `<type>: 한국어 설명 (#이슈번호)`, 본문은 `-` 목록으로 무엇을 바꿨는지 쓴다.
-- 커밋·푸시·PR 생성은 사용자가 요청할 때만 한다.
+- 커밋·푸시·PR 생성·머지는 사용자가 요청할 때만 한다.
 
 ## Workflow (Claude ↔ Codex)
 
