@@ -1,6 +1,6 @@
 package com.zero.common.persistence;
 
-import com.zero.common.time.BusinessTime;
+import com.zero.common.time.ServiceTime;
 import java.sql.CallableStatement;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -41,6 +41,6 @@ public class OffsetDateTimeTypeHandler extends BaseTypeHandler<OffsetDateTime> {
     }
 
     private static OffsetDateTime toBusinessOffset(OffsetDateTime value) {
-        return value == null ? null : value.atZoneSameInstant(BusinessTime.ZONE).toOffsetDateTime();
+        return value == null ? null : value.atZoneSameInstant(ServiceTime.ZONE).toOffsetDateTime();
     }
 }

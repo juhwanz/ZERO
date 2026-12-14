@@ -34,14 +34,15 @@ Claude와 Codex가 같은 모양의 코드를 쓰기 위한 규칙이다. **✓ 
 - **null**: 없을 수 있는 조회 결과는 `Optional`로 반환한다. 컬렉션은 null 대신 빈 컬렉션. 파라미터에 null을 넘기지 않는다.
 - **금액**: `long`(원 단위) (ADR-010). 실수형 금지 ✓. 연산은 `Math.addExact`·`subtractExact`·`multiplyExact`. 비율 분담과 끝전은 `payment`의 분담 계산기에서만 계산한다.
 - **시간**: 현재 시각은 주입받은 `Clock`에서만 가져온다 ✓ (`OffsetDateTime.now(clock)`). `System.currentTimeMillis()`, `new Date()`, `Clock.system*()`도 금지 ✓(시스템 시계는 `ClockConfig` 빈 하나). 시각은 **`OffsetDateTime` 하나만** 쓴다(DB `timestamptz`, PostgreSQL JDBC 기본 지원). `Instant`·`LocalDateTime`·`ZonedDateTime`은 필드, 파라미터, 반환 타입에 쓰지 않는다. `Optional<Instant>`처럼 타입 인자 안에도 쓰지 않는다 ✓. 경과 시간 측정에는 `System.nanoTime()`을 써도 된다.
-- **날짜(영업일)**: `LocalDate`. 시각에서 날짜를 구할 때는 반드시 `BusinessTime.dateOf(time)`을 쓴다. DB에서 읽은 시각은 UTC라서 `toLocalDate()`를 직접 부르면 서울 0~9시 거래의 날짜가 하루 앞당겨진다. `OffsetDateTime.toLocalDate()`·`toLocalDateTime()`·`toLocalTime()` 직접 호출은 금지 ✓. 기준 시간대는 `BusinessTime.ZONE`(Asia/Seoul).
-- **DB와 시간대**: DB 세션 시간대는 `Asia/Seoul`로 고정된다(`connection-init-sql`). SQL의 `::date`, `date_trunc`, `CURRENT_DATE`는 서울 기준이다. MyBatis로 읽은 `OffsetDateTime`은 서울 오프셋(+09:00)으로 바뀌어 온다(`OffsetDateTimeTypeHandler`). `JdbcTemplate`로 직접 읽으면 UTC로 오므로 앱 코드에서는 매퍼만 쓴다.
+- **달력 날짜**: `LocalDate`. 시각에서 달력 날짜를 구할 때는 `ServiceTime.calendarDateOf(time)`을 쓴다. `OffsetDateTime.toLocalDate()`·`toLocalDateTime()`·`toLocalTime()` 직접 호출은 금지 ✓(오프셋이 UTC면 서울 0~9시가 전날이 된다). 기준 시간대는 `ServiceTime.ZONE`(Asia/Seoul).
+- **영업일은 달력 날짜가 아니다**: 일마감 시각(기본 23:30) 이후 거래는 다음 영업일이다(ADR-008, POL-12). 영업일은 `ledger`의 영업일 계산 한 곳에서만 구한다(아직 구현 전, 23:29·23:31 경계 테스트를 함께 둔다). `calendarDateOf`나 SQL `::date`로 영업일을 대신하지 않는다. 영업일로 조회·집계할 때는 저장된 `business_date` 컬럼을 쓴다.
+- **DB와 시간대**: DB 세션 시간대는 `Asia/Seoul`로 고정된다(`connection-init-sql`). SQL의 `::date`, `date_trunc`, `CURRENT_DATE`는 서울 기준 **달력 날짜**다(영업일 아님). MyBatis로 읽은 `OffsetDateTime`은 서울 오프셋(+09:00)으로 바뀌어 온다(`OffsetDateTimeTypeHandler`). `JdbcTemplate`로 직접 읽으면 UTC로 오므로 앱 코드에서는 매퍼만 쓴다.
 - **시각 비교**: 오프셋이 다른 `OffsetDateTime`은 같은 순간이어도 `equals`가 `false`다(예: 요청으로 받은 `+00:00` 값). 그러므로 `isEqual`/`isBefore`/`isAfter`로 비교한다. 테스트는 AssertJ `isAtSameInstantAs`(또는 `isEqualTo`)를 쓰고 JUnit `assertEquals`는 쓰지 않는다. 
 - **ID**: `long`. 다른 모듈의 객체는 ID로만 참조한다(ADR-001).
 
 ## 4. 예외와 오류 응답
 
-- 처리할 수 없는 요청은 `BusinessException(ErrorCode)`을 던진다. 전역 핸들러(`GlobalExceptionHandler`)가 응답으로 바꾼다.
+- 처리할 수 없는 요청은 `BusinessException(ErrorCode)`을 던진다. 스프링 `ResponseStatusException`은 쓰지 않는다 ✓. 전역 핸들러(`GlobalExceptionHandler`)가 응답으로 바꾼다.
 - 오류 응답 형식은 하나다: `{"code": "...", "message": "...", "requestId": "..."}` (`ApiErrorResponse`).
 - 스프링 MVC 표준 오류는 원래 상태 코드로 응답한다: 없는 경로 404 `NOT_FOUND`, 메서드 불일치 405 `METHOD_NOT_ALLOWED`, 헤더 누락·형식 오류·검증 실패 400 `INVALID_REQUEST`. 새 컨트롤러에서 이를 따로 처리하지 않는다.
 - 예상하지 못한 예외는 `INTERNAL_ERROR`로 응답하고, 원인은 로그에만 남긴다(응답에 내부 정보를 넣지 않는다).

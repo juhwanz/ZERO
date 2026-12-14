@@ -13,6 +13,6 @@ public class ClockConfig {
 
     @Bean
     Clock clock() {
-        return Clock.system(BusinessTime.ZONE);
+        return Clock.system(ServiceTime.ZONE);
     }
 }

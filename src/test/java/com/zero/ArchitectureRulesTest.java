@@ -18,8 +18,8 @@ import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
-import com.zero.common.time.BusinessTime;
 import com.zero.common.time.ClockConfig;
+import com.zero.common.time.ServiceTime;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -42,6 +42,7 @@ import org.apache.ibatis.annotations.Mapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 /** docs/conventions.md 중 코드로 강제할 수 있는 규칙. 실패 메시지의 이유를 읽고 고친다. */
 class ArchitectureRulesTest {
@@ -109,17 +110,18 @@ class ArchitectureRulesTest {
     }
 
     @Test
-    void 시각에서_날짜는_BusinessTime으로만_구한다() {
+    void 시각에서_날짜를_직접_꺼내지_않는다() {
         noClasses()
                 .that()
-                .doNotHaveFullyQualifiedName(BusinessTime.class.getName())
+                .doNotHaveFullyQualifiedName(ServiceTime.class.getName())
                 .should()
                 .callMethod(OffsetDateTime.class, "toLocalDate")
                 .orShould()
                 .callMethod(OffsetDateTime.class, "toLocalDateTime")
                 .orShould()
                 .callMethod(OffsetDateTime.class, "toLocalTime")
-                .because("DB에서 읽은 시각은 UTC라 날짜가 하루 어긋날 수 있다. BusinessTime.dateOf를 쓴다 (docs/conventions.md 3장)")
+                .because(
+                        "오프셋에 따라 날짜가 어긋난다. 달력 날짜는 ServiceTime.calendarDateOf, 영업일은 ledger의 영업일 계산을 쓴다 (docs/conventions.md 3장, ADR-008)")
                 .allowEmptyShould(true)
                 .check(MAIN);
     }
@@ -191,6 +193,18 @@ class ArchitectureRulesTest {
                 .dependOnClassesThat()
                 .resideInAPackage("lombok..")
                 .because("record와 생성자로 충분하다 (docs/conventions.md 3장)")
+                .allowEmptyShould(true)
+                .check(MAIN);
+    }
+
+    @Test
+    void 오류는_BusinessException으로_던진다() {
+        noClasses()
+                .should()
+                .dependOnClassesThat()
+                .areAssignableTo(ResponseStatusException.class)
+                .because(
+                        "ResponseStatusException은 오류 코드 체계를 거치지 않는다. ErrorCode와 BusinessException을 쓴다 (docs/conventions.md 4장)")
                 .allowEmptyShould(true)
                 .check(MAIN);
     }
