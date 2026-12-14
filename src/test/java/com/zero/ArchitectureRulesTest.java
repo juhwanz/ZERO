@@ -46,6 +46,7 @@ import org.junit.jupiter.api.Test;
 import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -55,6 +56,10 @@ class ArchitectureRulesTest {
 
     private static final JavaClasses MAIN = new ClassFileImporter()
             .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+            .importPackages("com.zero");
+
+    private static final JavaClasses TESTS = new ClassFileImporter()
+            .withImportOption(ImportOption.Predefined.ONLY_INCLUDE_TESTS)
             .importPackages("com.zero");
 
     private static final Path MAPPER_DIR = Path.of("src/main/resources/mapper");
@@ -264,6 +269,28 @@ class ArchitectureRulesTest {
                 .because("설정값은 @ConfigurationProperties record로 묶는다. @Value는 쓰지 않는다 (docs/conventions.md 3장)")
                 .allowEmptyShould(true)
                 .check(MAIN);
+    }
+
+    @Test
+    void 앱_코드는_JdbcTemplate_대신_매퍼를_쓴다() {
+        noClasses()
+                .should()
+                .dependOnClassesThat()
+                .areAssignableTo(JdbcOperations.class)
+                .because("JdbcTemplate은 시각을 UTC로 읽고 SQL이 흩어진다. 매퍼를 쓴다 (docs/conventions.md 3장, 6장)")
+                .allowEmptyShould(true)
+                .check(MAIN);
+    }
+
+    @Test
+    void 테스트는_AssertJ로_검증한다() {
+        noClasses()
+                .should()
+                .dependOnClassesThat()
+                .haveFullyQualifiedName("org.junit.jupiter.api.Assertions")
+                .because("JUnit assertEquals는 OffsetDateTime을 오프셋까지 비교한다. AssertJ를 쓴다 (docs/conventions.md 3장)")
+                .allowEmptyShould(true)
+                .check(TESTS);
     }
 
     @Test

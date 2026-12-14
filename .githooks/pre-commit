@@ -1,9 +1,13 @@
 #!/bin/sh
-# 커밋 전 포맷 검사. 실패하면 ./gradlew spotlessApply 로 고친 뒤 다시 커밋한다.
+# 커밋 전 빠른 검사: 포맷 + 구조 규칙(ArchUnit, 모듈 경계). DB가 필요한 테스트는 CI와 ./gradlew check가 맡는다.
 # 설치: git config core.hooksPath .githooks
-if git diff --cached --name-only | grep -q '\.java$\|\.gradle$'; then
+if git diff --cached --name-only | grep -q '\.java$\|\.gradle$\|\.xml$'; then
   ./gradlew -q spotlessCheck || {
     echo "포맷 검사 실패: ./gradlew spotlessApply 를 실행한 뒤 다시 커밋하세요." >&2
+    exit 1
+  }
+  ./gradlew -q test --tests com.zero.ArchitectureRulesTest --tests com.zero.ModularityTest || {
+    echo "구조 규칙 위반: 실패 메시지의 이유를 읽고 고친다 (docs/conventions.md)." >&2
     exit 1
   }
 fi

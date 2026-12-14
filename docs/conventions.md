@@ -56,8 +56,8 @@ Claude와 Codex가 같은 모양의 코드를 쓰기 위한 규칙이다. **✓ 
 - **시간**: 현재 시각은 주입받은 `Clock`에서만 가져온다 ✓ (`OffsetDateTime.now(clock)`). `System.currentTimeMillis()`, `new Date()`, `Clock.system*()`도 금지 ✓(시스템 시계는 `ClockConfig` 빈 하나). 시각은 **`OffsetDateTime` 하나만** 쓴다(DB `timestamptz`, PostgreSQL JDBC 기본 지원). `Instant`·`LocalDateTime`·`ZonedDateTime`은 필드, 파라미터, 반환 타입에 쓰지 않는다. `Optional<Instant>`처럼 타입 인자 안에도 쓰지 않는다 ✓. 경과 시간 측정에는 `System.nanoTime()`을 써도 된다.
 - **달력 날짜**: `LocalDate`. 시각에서 달력 날짜를 구할 때는 `ServiceTime.calendarDateOf(time)`을 쓴다. `OffsetDateTime.toLocalDate()`·`toLocalDateTime()`·`toLocalTime()` 직접 호출은 금지 ✓(오프셋이 UTC면 서울 0~9시가 전날이 된다). 기준 시간대는 `ServiceTime.ZONE`(Asia/Seoul).
 - **영업일은 달력 날짜가 아니다**: 일마감 시각(기본 23:30) 이후 거래는 다음 영업일이다(ADR-008, POL-12). 영업일은 `ledger`의 영업일 계산 한 곳에서만 구한다(아직 구현 전, 23:29·23:31 경계 테스트를 함께 둔다). `calendarDateOf`나 SQL `::date`로 영업일을 대신하지 않는다. 영업일로 조회·집계할 때는 저장된 `business_date` 컬럼을 쓴다.
-- **DB와 시간대**: DB 세션 시간대는 `Asia/Seoul`로 고정된다(`connection-init-sql`). SQL의 `::date`, `date_trunc`, `CURRENT_DATE`는 서울 기준 **달력 날짜**다(영업일 아님). MyBatis로 읽은 `OffsetDateTime`은 서울 오프셋(+09:00)으로 바뀌어 온다(`OffsetDateTimeTypeHandler`). `JdbcTemplate`로 직접 읽으면 UTC로 오므로 앱 코드에서는 매퍼만 쓴다.
-- **시각 비교**: 오프셋이 다른 `OffsetDateTime`은 같은 순간이어도 `equals`가 `false`다(예: 요청으로 받은 `+00:00` 값). 그러므로 `isEqual`/`isBefore`/`isAfter`로 비교한다. 테스트는 AssertJ `isAtSameInstantAs`(또는 `isEqualTo`)를 쓰고 JUnit `assertEquals`는 쓰지 않는다.
+- **DB와 시간대**: DB 세션 시간대는 `Asia/Seoul`로 고정된다(`connection-init-sql`). SQL의 `::date`, `date_trunc`, `CURRENT_DATE`는 서울 기준 **달력 날짜**다(영업일 아님). MyBatis로 읽은 `OffsetDateTime`은 서울 오프셋(+09:00)으로 바뀌어 온다(`OffsetDateTimeTypeHandler`). `JdbcTemplate`로 직접 읽으면 UTC로 오므로 앱 코드에서는 매퍼만 쓴다 ✓.
+- **시각 비교**: 오프셋이 다른 `OffsetDateTime`은 같은 순간이어도 `equals`가 `false`다(예: 요청으로 받은 `+00:00` 값). 그러므로 `isEqual`/`isBefore`/`isAfter`로 비교한다. 테스트는 AssertJ `isAtSameInstantAs`(또는 `isEqualTo`)를 쓰고 JUnit `Assertions`(`assertEquals` 등)는 쓰지 않는다 ✓.
 - **ID**: `long`. 다른 모듈의 객체는 ID로만 참조한다(ADR-001).
 - **상태값**: enum. 매퍼 XML에서 이름 그대로 매핑된다(MyBatis 기본).
 
@@ -120,3 +120,33 @@ API 명세(`docs/api.md`)는 첫 API를 만들 때 작성한다. 그 전까지 �
 - 성공 응답은 감싸지 않고 응답 DTO를 그대로 보낸다. 오류만 `ApiErrorResponse` 형식이다.
 - 금액은 JSON 정수(원), 시각은 오프셋이 있는 ISO-8601 문자열.
 - 멱등성 키는 `Idempotency-Key` 헤더(POL-11).
+
+## 9. 리뷰 점검 목록
+
+테스트가 강제하지 못하는 규칙이다(✓ 표시가 없는 것). 리뷰어(Claude·Codex)는 PR마다 이 목록을 확인하고, 어긴 곳은 파일:줄로 지적한다. 같은 지적이 두 번 나오면 테스트로 강제할 방법을 찾는다.
+
+**정확성 (금액·시간)**
+- [ ] 금액 연산은 `Math.*Exact`를 쓰고, 메서드 안에 실수 연산(`amount * 0.3`)이 없다
+- [ ] 비율 분담과 끝전 계산이 `payment`의 분담 계산기 밖에 없다
+- [ ] 영업일을 `calendarDateOf`나 SQL `::date`로 대신하지 않는다 (ADR-008)
+- [ ] 시각을 `equals`로 비교하지 않는다 (`isEqual`/`isBefore`/`isAfter`)
+- [ ] 잠금 쿼리는 `ORDER BY id` + `FOR UPDATE`, 대기 제한은 `SET LOCAL lock_timeout` (ADR-004)
+- [ ] 결제 거절을 예외로 던지지 않는다 (`DECLINED` + 사유)
+
+**계층과 이름**
+- [ ] 컨트롤러에 비즈니스 판단이 없고, 서비스에 SQL이 없다
+- [ ] 서비스는 유스케이스마다 `<동사><대상>Service` 하나, DTO는 `record`와 `<동작>Request`/`Response`
+- [ ] 도메인 객체에 setter가 없고, 상태 변경은 의미 있는 메서드로 한다
+- [ ] 없을 수 있는 단건 조회는 `Optional`, 컬렉션은 빈 컬렉션을 반환한다
+- [ ] 모듈별 오류는 `<모듈>ErrorCode` enum과 `BusinessException`으로 낸다
+
+**예외와 로깅**
+- [ ] 잡은 예외를 삼키지 않는다
+- [ ] 로그에 카드번호 원문, 잔액, 회원 이름, 클라이언트가 보낸 원문 값이 없다
+- [ ] 로그 수준: 거절·비즈니스 오류 `INFO`, 회복된 문제 `WARN`, 예상 못 한 오류 `ERROR`
+
+**테스트**
+- [ ] 매퍼마다 통합 테스트가 있다
+- [ ] 금액 로직은 "부분 합 = 전체", "분개 합 = 0" 불변식과 실패 상황(잔액 부족, 중간 예외, 재전송) 테스트가 있다
+- [ ] 본문이 given / when / then 순서이고, 통합 테스트에 `@Transactional` 롤백이 없다
+- [ ] 테스트를 지우거나 기대값을 근거 없이 바꾸지 않았다
