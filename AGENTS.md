@@ -7,6 +7,7 @@ Claude Code와 Codex가 함께 작업한다. 이 파일이 두 에이전트 공�
 
 작업 전에 필요한 문서를 읽는다. 목록과 관리 규칙은 `docs/README.md`.
 
+- `docs/conventions.md`: **코드 컨벤션** (계층, 이름, 타입, 예외, 로깅, SQL, 테스트). 코드를 쓰기 전에 읽는다
 - `docs/policy.md`: 서비스 정책(POL)
 - `docs/architecture.md`: 모듈 구조, 흐름, 불변식, 테스트 전략
 - `docs/erd.md`: 데이터 모델, 앞으로 만들 테이블, 현재 스키마와 설계의 차이
@@ -30,8 +31,8 @@ Claude Code와 Codex가 함께 작업한다. 이 파일이 두 에이전트 공�
 - 포맷은 palantir-java-format(Spotless)이 정한다. 손으로 맞추지 말고 `spotlessApply`를 쓴다.
 - 모듈: `com.zero.<모듈>`(authorization, payment, couple, ledger, settlement, notification, common). 허용된 의존 방향은 각 모듈의 `package-info.java`에 있고 `ModularityTest`가 강제한다.
 - 다른 모듈에 공개할 타입(서비스, DTO, 이벤트)은 **모듈 최상위 패키지**에 둔다. 하위 패키지(`api`, `application`, `domain`, `infrastructure`)는 모듈 내부 전용이다. 예외: `common`은 전체 공개 모듈이라 하위 패키지(예: `common.web`)도 모든 모듈이 쓸 수 있다.
-- 테스트 메서드 이름은 한국어 문장 형태로 쓴다. 예: `헤더가_없으면_새_ID를_만든다`
-- 금액은 원 단위 정수(`long` / `BIGINT`)로 다룬다. 실수형은 쓰지 않는다.
+- 세부 코드 규칙은 `docs/conventions.md`. 그중 시간(`Clock`), 필드 주입, 트랜잭션 위치, 실수형, 도메인 의존성, `${}`는 `ArchitectureRulesTest`가 강제한다.
+- 금액은 원 단위 `long`(ADR-010). 결제 거절은 예외가 아니라 정상 응답(DECLINED + 사유)이다.
 - 주석과 문서는 한국어로 쓴다.
 - 의존성 추가는 먼저 사용자에게 묻는다.
 
