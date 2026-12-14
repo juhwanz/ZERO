@@ -1,7 +1,8 @@
 #!/bin/sh
 # 커밋 전 빠른 검사: 포맷 + 구조 규칙(ArchUnit, 모듈 경계). DB가 필요한 테스트는 CI와 ./gradlew check가 맡는다.
 # 설치: git config core.hooksPath .githooks
-if git diff --cached --name-only | grep -q '\.java$\|\.gradle$\|\.xml$'; then
+# grep -E를 쓴다. macOS 기본 grep은 기본 정규식의 \| 를 지원하지 않는다.
+if git diff --cached --name-only | grep -qE '\.(java|gradle|xml)$'; then
   ./gradlew -q spotlessCheck || {
     echo "포맷 검사 실패: ./gradlew spotlessApply 를 실행한 뒤 다시 커밋하세요." >&2
     exit 1
