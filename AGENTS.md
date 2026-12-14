@@ -11,6 +11,7 @@ Claude Code와 Codex가 함께 작업한다. 이 파일이 두 에이전트 공�
 - `docs/architecture.md`: 모듈 구조, 흐름, 불변식, 테스트 전략
 - `docs/erd.md`: 데이터 모델, 앞으로 만들 테이블, 현재 스키마와 설계의 차이
 - `docs/adr/`: 설계 결정과 이유
+- `docs/exec-plans/`: 여러 PR에 걸친 작업의 실행 계획 (`active/`를 먼저 확인)
 
 ## Commands
 
@@ -18,6 +19,7 @@ Claude Code와 Codex가 함께 작업한다. 이 파일이 두 에이전트 공�
 - 실행: `./gradlew bootRun` (포트 `18080`)
 - 전체 검사(포맷 + 테스트, CI와 동일): `./gradlew check`
 - 포맷 자동 수정: `./gradlew spotlessApply`
+- 앱 기동 확인(smoke, CI와 동일): `./scripts/smoke.sh`
 - 테스트 하나: `./gradlew test --tests '<패키지>.<테스트클래스>'`
 - DB 확인: `docker compose exec postgres psql -U zero -d zero -c '\dt'`
 
@@ -65,7 +67,8 @@ Claude Code와 Codex가 함께 작업한다. 이 파일이 두 에이전트 공�
    - 한 일 / 남은 일
    - 시도했다가 실패한 것과 그 이유
    작업을 시작할 때 이 파일이 있으면 먼저 읽는다.
-5. **완료 기준은 `./gradlew check` 통과다.** 통과하지 못하면 완료라고 보고하지 않는다.
+5. **완료 기준은 `./gradlew check` 통과다.** API나 설정을 바꿨다면 `./scripts/smoke.sh`도 통과해야 한다. 완료를 보고할 때는 실행한 명령과 결과(통과한 테스트 수, smoke 응답)를 함께 적는다.
+6. **여러 PR에 걸친 작업은 `docs/exec-plans/active/`에 실행 계획을 먼저 만든다.** 형식은 `docs/exec-plans/README.md`.
 
 ## Code Review Rules
 

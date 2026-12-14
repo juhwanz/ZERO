@@ -27,6 +27,7 @@ git config core.hooksPath .githooks
 
 - 전체 검사(CI와 동일): `./gradlew check`
 - 포맷 자동 수정: `./gradlew spotlessApply`
+- 앱 기동 확인: `./scripts/smoke.sh`
 - AI 에이전트 작업 규칙: [AGENTS.md](AGENTS.md), 설계 문서: [docs/](docs/README.md)
 
 ## 구현 범위
